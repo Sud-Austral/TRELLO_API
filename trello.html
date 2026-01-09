@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Trello API Demo</title>
+</head>
+<body>
+
+<h1>Tablero Trello</h1>
+
+<button onclick="cargarListas()">Cargar Listas</button>
+
+<div id="contenido"></div>
+
+<script>
+    // 🔑 CONFIGURACIÓN
+const API_KEY = "d4794f196b51444c4f9cdf747393d4b0";
+const TOKEN = "ATTA5b17605747967e728cf113387c118cc37ea1f56a05073ccf8a1057e95b3bae934328AEE1";
+const BOARD_ID = "H5j2Rc9f";
+
+const BASE_URL = "https://api.trello.com/1";
+
+// 📦 Utilidad fetch
+async function trelloFetch(endpoint) {
+    const url = `${BASE_URL}${endpoint}&key=${API_KEY}&token=${TOKEN}`;
+    const response = await fetch(url);
+    return response.json();
+}
+
+// 📋 Cargar listas del tablero
+async function cargarListas() {
+    const contenedor = document.getElementById("contenido");
+    contenedor.innerHTML = "Cargando...";
+
+    const listas = await trelloFetch(`/boards/${BOARD_ID}/lists?`);
+
+    contenedor.innerHTML = "";
+
+    for (const lista of listas) {
+        const divLista = document.createElement("div");
+
+        const titulo = document.createElement("h2");
+        titulo.textContent = lista.name;
+
+        const btn = document.createElement("button");
+        btn.textContent = "Ver tarjetas";
+        btn.onclick = () => cargarTarjetas(lista.id, divLista);
+
+        divLista.appendChild(titulo);
+        divLista.appendChild(btn);
+        contenedor.appendChild(divLista);
+    }
+}
+
+// 🧾 Cargar tarjetas de una lista
+async function cargarTarjetas(listId, contenedorLista) {
+    const tarjetas = await trelloFetch(`/lists/${listId}/cards?`);
+
+    const ul = document.createElement("ul");
+
+    tarjetas.forEach(card => {
+        const li = document.createElement("li");
+        li.textContent = card.name;
+        ul.appendChild(li);
+    });
+
+    contenedorLista.appendChild(ul);
+}
+
+</script>
+</body>
+</html>

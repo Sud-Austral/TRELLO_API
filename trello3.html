@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestor Trello Pro</title>
+    <style>
+        /* --- VARIABLES & RESET --- */
+        :root {
+            --bg-body: #0079bf; /* Azul Trello clásico */
+            --bg-list: #ebecf0;
+            --bg-card: #ffffff;
+            --text-primary: #172b4d;
+            --text-secondary: #5e6c84;
+            --primary-btn: #0079bf;
+            --primary-btn-hover: #026aa7;
+            --danger-btn: #eb5a46;
+            --danger-btn-hover: #cf513d;
+            --shadow-card: 0 1px 0 rgba(9,30,66,.25);
+            --radius: 8px;
+            --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+        }
+
+        * { box-sizing: border-box; outline: none; }
+        
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-family);
+            background-color: var(--bg-body);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden; /* El scroll está en el tablero */
+        }
+
+        /* --- HEADER --- */
+        header {
+            background: rgba(0,0,0,0.15);
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            backdrop-filter: blur(4px);
+            flex-shrink: 0;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.2rem;
+            color: white;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        input[type="text"].search-bar {
+            padding: 8px 12px;
+            border-radius: 4px;
+            border: none;
+            width: 250px;
+            transition: width 0.3s;
+        }
+        input[type="text"].search-bar:focus {
+            width: 300px;
+            box-shadow: 0 0 0 2px rgba(255,255,255,0.5);
+        }
+
+        button.btn {
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.9rem;
+            transition: background 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-primary { background: white; color: var(--primary-btn); }
+        .btn-primary:hover { background: #f4f5f7; }
+        .btn-add { background: rgba(255,255,255,0.2); color: white; }
+        .btn-add:hover { background: rgba(255,255,255,0.3); }
+        
+        /* --- BOARD LAYOUT --- */
+        #board-container {
+            flex-grow: 1;
+            overflow-x: auto;
+            overflow-y: hidden;
+            white-space: nowrap;
+            padding: 15px;
+            display: flex;
+            align-items: flex-start;
+            gap: 15px;
+        }
+
+        /* --- LISTA (COLUMNA) --- */
+        .list {
+            background: var(--bg-list);
+            width: 300px;
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            max-height: 100%;
+            flex-shrink: 0;
+            position: relative;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+        }
+
+        .list-header {
+            padding: 10px 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .list-cards {
+            padding: 0 8px;
+            overflow-y: auto;
+            flex-grow: 1;
+            min-height: 10px; /* Drop area feel */
+            padding-bottom: 10px;
+        }
+
+        .list-actions {
+            padding: 8px 12px;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+        }
+        .list-actions:hover { opacity: 1; }
+
+        /* --- TARJETA --- */
+        .card {
+            background: var(--bg-card);
+            padding: 10px;
+            border-radius: 4px;
+            box-shadow: var(--shadow-card);
+            margin-bottom: 8px;
+            cursor: pointer;
+            position: relative;
+            transition: transform 0.1s, background 0.2s;
+            white-space: normal; /* Permitir wrap de texto */
+        }
+        .card:hover {
+            background: #f4f5f7;
+        }
+        .card:active {
+            transform: scale(0.98);
+        }
+        .card-title {
+            margin: 0 0 6px 0;
+            font-size: 0.95rem;
+        }
+        .card-meta {
+            display: flex;
+            gap: 10px;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            align-items: center;
+        }
+        .card-labels { display: flex; gap: 4px; flex-wrap: wrap; }
+        .label {
+            width: 30px; height: 6px; border-radius: 3px;
+            background: #ddd; display: inline-block;
+        }
+        
+        .card-actions {
+            margin-top: 8px;
+            border-top: 1px solid #eee;
+            padding-top: 8px;
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            opacity: 0.4;
+            transition: opacity 0.2s;
+        }
+        .card:hover .card-actions { opacity: 1; }
+
+        .icon-btn {
+            background: none; border: none; cursor: pointer;
+            color: var(--text-secondary); padding: 2px;
+        }
+        .icon-btn:hover { color: var(--text-primary); background: rgba(9,30,66,.08); border-radius: 3px;}
+
+        /* --- MODALS --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 1000;
+            opacity: 0; visibility: hidden;
+            transition: all 0.3s;
+        }
+        .modal-overlay.active { opacity: 1; visibility: visible; }
+
+        .modal {
+            background: white; width: 400px; max-width: 90%;
+            padding: 20px; border-radius: var(--radius);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            transform: translateY(20px); transition: transform 0.3s;
+        }
+        .modal-overlay.active .modal { transform: translateY(0); }
+
+        .modal h2 { margin-top: 0; }
+        
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 0.9rem; color: var(--text-secondary); }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%; padding: 8px; border: 2px solid #dfe1e6; border-radius: 4px;
+            font-size: 1rem; transition: border 0.2s;
+        }
+        .form-group input:focus, .form-group select:focus { border-color: var(--primary-btn); }
+
+        .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+
+        /* --- TOASTS --- */
+        #toast-container {
+            position: fixed; bottom: 20px; right: 20px; z-index: 2000;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .toast {
+            background: #333; color: white; padding: 12px 20px;
+            border-radius: 4px; font-size: 0.9rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* --- UTILS --- */
+        .hidden { display: none !important; }
+        .loader {
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%; border-top: 3px solid white;
+            width: 20px; height: 20px; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+    <h1>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-2h2v2zm0-4H7v-2h2v2zm0-4H7V7h2v2zm4 8h-2v-2h2v2zm0-4h-2v-2h2v2zm0-4h-2V7h2v2zm4 8h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+        Trello Demo
+    </h1>
+    
+    <div class="header-controls">
+        <input type="text" id="buscador" class="search-bar" placeholder="🔍 Buscar tarjeta..." oninput="app.buscarTarjetas()">
+        <button class="btn btn-primary" onclick="app.cargarListas()">
+            <span id="refresh-icon">🔄</span> Recargar
+        </button>
+    </div>
+</header>
+
+<!-- BOARD -->
+<main id="board-container">
+    <!-- El contenido se inyectará aquí -->
+    <div style="color:white; text-align:center; width: 100%; margin-top: 50px;">
+        <div class="loader" style="border-color: #fff; border-top-color: transparent; width: 40px; height: 40px; margin: 0 auto 10px;"></div>
+        Cargando tablero...
+    </div>
+</main>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container"></div>
+
+<!-- MODAL: CREAR / EDITAR -->
+<div class="modal-overlay" id="modal-form">
+    <div class="modal">
+        <h2 id="modal-title">Título</h2>
+        <input type="hidden" id="modal-card-id">
+        <input type="hidden" id="modal-list-id">
+        
+        <div class="form-group">
+            <label for="input-name">Nombre de la tarjeta</label>
+            <input type="text" id="input-name" placeholder="Ej: Revisar bugs...">
+        </div>
+
+        <!-- Campo solo visible para mover -->
+        <div class="form-group hidden" id="group-move">
+            <label for="select-list">Mover a lista</label>
+            <select id="select-list"></select>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn" onclick="app.cerrarModal('modal-form')">Cancelar</button>
+            <button class="btn btn-primary" id="btn-save">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: CONFIRMAR ELIMINAR -->
+<div class="modal-overlay" id="modal-confirm">
+    <div class="modal">
+        <h2>¿Estás seguro?</h2>
+        <p>Esta acción eliminará la tarjeta permanentemente.</p>
+        <div class="modal-footer">
+            <button class="btn" onclick="app.cerrarModal('modal-confirm')">Cancelar</button>
+            <button class="btn" style="background: var(--danger-btn); color: white;" id="btn-confirm-delete">Eliminar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * 🔑 CONFIGURACIÓN
+ * NOTA DE SEGURIDAD: En producción, nunca expongas tus claves API directamente en el frontend.
+ * Para esta demo, mantenemos las claves proporcionadas.
+ */
+const CONFIG = {
+    API_KEY: "d4794f196b51444c4f9cdf747393d4b0",
+    TOKEN: "ATTA5b17605747967e728cf113387c118cc37ea1f56a05073ccf8a1057e95b3bae934328AEE1",
+    BOARD_ID: "glFI60vZ",
+    BASE_URL: "https://api.trello.com/1"
+};
+
+/* 🚀 APLICACIÓN PRINCIPAL */
+const app = {
+    state: {
+        listas: [],
+        tarjetas: [] // Cache opcional
+    },
+
+    init() {
+        this.cargarListas();
+    },
+
+    /* --- HELPERS API --- */
+    async trelloFetch(endpoint, method = "GET", body = null) {
+        let url = `${CONFIG.BASE_URL}${endpoint}${endpoint.includes("?") ? "&" : "?"}key=${CONFIG.API_KEY}&token=${CONFIG.TOKEN}`;
+        const options = { method };
+        if (body) {
+            options.headers = { "Content-Type": "application/json" };
+            options.body = JSON.stringify(body);
+        }
+        try {
+            const res = await fetch(url, options);
+            if (!res.ok) throw new Error(`Error API: ${res.status}`);
+            return res.json();
+        } catch (error) {
+            this.mostrarToast(error.message, "error");
+            return null;
+        }
+    },
+
+    /* --- LÓGICA DE UI --- */
+    async cargarListas() {
+        const container = document.getElementById("board-container");
+        // Mostrar estado de carga sutil
+        container.innerHTML = `<div style="color:white; text-align:center; width: 100%; margin-top: 50px; opacity:0.8;">Actualizando...</div>`;
+
+        const listas = await this.trelloFetch(`/boards/${CONFIG.BOARD_ID}/lists?cards=open`);
+        if (!listas) return;
+
+        this.state.listas = listas;
+        container.innerHTML = ""; // Limpiar
+
+        listas.forEach(lista => {
+            const listEl = document.createElement("div");
+            listEl.className = "list";
+            listEl.dataset.listaId = lista.id;
+
+            // Estructura HTML de la lista
+            listEl.innerHTML = `
+                <div class="list-header">
+                    <span>${lista.name}</span>
+                </div>
+                <div class="list-cards" id="cards-${lista.id}">
+                    <!-- Las tarjetas irán aquí -->
+                </div>
+                <div class="list-actions">
+                    <button class="btn btn-add" onclick="app.abrirModalCrear('${lista.id}')">
+                        ➕ Añadir tarjeta
+                    </button>
+                </div>
+            `;
+            container.appendChild(listEl);
+            
+            // Cargar tarjetas de esta lista automáticamente
+            this.cargarTarjetas(lista.id);
+        });
+    },
+
+    async cargarTarjetas(listId) {
+        const contenedor = document.getElementById(`cards-${listId}`);
+        if(!contenedor) return;
+
+        // Indicador de carga mini
+        contenedor.innerHTML = `<div style="text-align:center; color:#aaa; padding:10px;">...</div>`;
+
+        const tarjetas = await this.trelloFetch(`/lists/${listId}/cards?members=true&labels=true`);
+        if (!tarjetas) return;
+
+        contenedor.innerHTML = ""; // Limpiar carga
+
+        tarjetas.forEach(card => {
+            const cardEl = document.createElement("div");
+            cardEl.className = "card";
+            cardEl.dataset.nombre = card.name.toLowerCase(); // Para búsqueda
+            cardEl.dataset.id = card.id;
+
+            // Generar HTML de etiquetas
+            const labelsHtml = card.labels.map(l => 
+                `<span class="label" style="background:${l.color}" title="${l.name}"></span>`
+            ).join("");
+
+            // Formato fecha
+            const fecha = card.due ? new Date(card.due).toLocaleDateString() : "";
+
+            cardEl.innerHTML = `
+                <div class="card-labels">${labelsHtml}</div>
+                <h3 class="card-title">${card.name}</h3>
+                <div class="card-meta">
+                    ${fecha ? `<span>📅 ${fecha}</span>` : ''}
+                </div>
+                <div class="card-actions">
+                    <button class="icon-btn" title="Editar" onclick="app.abrirModalEditar('${card.id}')">✏️</button>
+                    <button class="icon-btn" title="Mover" onclick="app.abrirModalMover('${card.id}', '${listId}')">🔄</button>
+                    <button class="icon-btn" title="Eliminar" onclick="app.abrirConfirmarBorrar('${card.id}')">🗑</button>
+                </div>
+            `;
+            contenedor.appendChild(cardEl);
+        });
+    },
+
+    /* --- BUSCADOR --- */
+    buscarTarjetas() {
+        const texto = document.getElementById("buscador").value.toLowerCase();
+        const tarjetas = document.querySelectorAll(".card");
+        
+        tarjetas.forEach(card => {
+            const nombre = card.dataset.nombre;
+            const coincide = nombre.includes(texto);
+            // Usamos visibility para que no desaparezca el layout bruscamente, o display para ocultar
+            if (texto === "") {
+                card.style.display = "block";
+                card.style.opacity = "1";
+            } else {
+                card.style.display = coincide ? "block" : "none";
+            }
+        });
+
+        // Opcional: Resaltar lista si tiene tarjetas visibles (no implementado para simplicidad)
+    },
+
+    /* --- MODALES Y FORMULARIOS --- */
+    cerrarModal(modalId) {
+        document.getElementById(modalId).classList.remove("active");
+    },
+
+    abrirModalCrear(listId) {
+        const modal = document.getElementById("modal-form");
+        document.getElementById("modal-title").textContent = "Crear Tarjeta";
+        document.getElementById("input-name").value = "";
+        document.getElementById("modal-card-id").value = ""; // Vacío = crear
+        document.getElementById("modal-list-id").value = listId;
+        document.getElementById("group-move").classList.add("hidden");
+        
+        // Configurar botón guardar
+        const btn = document.getElementById("btn-save");
+        btn.onclick = () => app.guardarTarjeta();
+        
+        modal.classList.add("active");
+        setTimeout(() => document.getElementById("input-name").focus(), 100);
+    },
+
+    abrirModalEditar(cardId) {
+        // Buscar la tarjeta en el DOM para obtener el nombre actual (simple y rápido)
+        const cardEl = document.querySelector(`.card[data-id="${cardId}"]`);
+        if(!cardEl) return;
+        const nombreActual = cardEl.querySelector(".card-title").textContent;
+
+        const modal = document.getElementById("modal-form");
+        document.getElementById("modal-title").textContent = "Editar Tarjeta";
+        document.getElementById("input-name").value = nombreActual;
+        document.getElementById("modal-card-id").value = cardId; // ID presente = editar
+        document.getElementById("group-move").classList.add("hidden");
+
+        const btn = document.getElementById("btn-save");
+        btn.onclick = () => app.editarTarjeta();
+
+        modal.classList.add("active");
+    },
+
+    async abrirModalMover(cardId, currentListId) {
+        // Necesitamos cargar las listas en el select
+        const select = document.getElementById("select-list");
+        select.innerHTML = `<option value="">Cargando listas...</option>`;
+        
+        const modal = document.getElementById("modal-form");
+        document.getElementById("modal-title").textContent = "Mover Tarjeta";
+        document.getElementById("modal-card-id").value = cardId;
+        document.getElementById("input-name").value = ""; // No relevante para mover, pero deshabilitado visualmente
+        document.getElementById("input-name").disabled = true;
+        document.getElementById("group-move").classList.remove("hidden");
+
+        // Llenar select
+        select.innerHTML = "";
+        this.state.listas.forEach(l => {
+            const option = document.createElement("option");
+            option.value = l.id;
+            option.textContent = l.name;
+            if(l.id === currentListId) option.selected = true;
+            select.appendChild(option);
+        });
+
+        const btn = document.getElementById("btn-save");
+        btn.onclick = () => app.moverTarjeta();
+
+        modal.classList.add("active");
+    },
+
+    abrirConfirmarBorrar(cardId) {
+        const modal = document.getElementById("modal-confirm");
+        const btn = document.getElementById("btn-confirm-delete");
+        
+        // Asignar evento one-time
+        btn.onclick = async () => {
+            await this.eliminarTarjeta(cardId);
+            this.cerrarModal("modal-confirm");
+        };
+        
+        modal.classList.add("active");
+    },
+
+    /* --- ACCIONES API --- */
+    async guardarTarjeta() {
+        const listId = document.getElementById("modal-list-id").value;
+        const nombre = document.getElementById("input-name").value.trim();
+        if (!nombre) return alert("El nombre es obligatorio");
+
+        const res = await this.trelloFetch(`/cards`, "POST", { name: nombre, idList: listId });
+        if (res) {
+            this.mostrarToast("✅ Tarjeta creada");
+            this.cerrarModal("modal-form");
+            this.cargarTarjetas(listId);
+        }
+    },
+
+    async editarTarjeta() {
+        const cardId = document.getElementById("modal-card-id").value;
+        const nombre = document.getElementById("input-name").value.trim();
+        if (!nombre) return alert("El nombre es obligatorio");
+
+        const res = await this.trelloFetch(`/cards/${cardId}`, "PUT", { name: nombre });
+        if (res) {
+            this.mostrarToast("✅ Tarjeta actualizada");
+            this.cerrarModal("modal-form");
+            // Recargar todo para asegurar consistencia (o podríamos actualizar solo el DOM)
+            this.cargarListas(); 
+        }
+    },
+
+    async moverTarjeta() {
+        const cardId = document.getElementById("modal-card-id").value;
+        const destListId = document.getElementById("select-list").value;
+        
+        if (destListId) {
+            const res = await this.trelloFetch(`/cards/${cardId}`, "PUT", { idList: destListId });
+            if (res) {
+                this.mostrarToast("🔄 Tarjeta movida");
+                this.cerrarModal("modal-form");
+                // Restaurar input
+                document.getElementById("input-name").disabled = false;
+                this.cargarListas();
+            }
+        }
+    },
+
+    async eliminarTarjeta(cardId) {
+        const res = await this.trelloFetch(`/cards/${cardId}`, "DELETE");
+        if (res) { // Trello DELETE returns empty 200 usually, check logic
+            this.mostrarToast("🗑 Tarjeta eliminada");
+            this.cargarListas();
+        }
+    },
+
+    /* --- FEEDBACK --- */
+    mostrarToast(mensaje) {
+        const container = document.getElementById("toast-container");
+        const toast = document.createElement("div");
+        toast.className = "toast";
+        toast.textContent = mensaje;
+        container.appendChild(toast);
+        
+        // Auto eliminar
+        setTimeout(() => {
+            toast.style.opacity = "0";
+            toast.style.transform = "translateY(20px)";
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+};
+
+// Iniciar aplicación
+app.init();
+
+</script>
+
+</body>
+</html>

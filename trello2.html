@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Trello API Full Demo</title>
+</head>
+<body>
+
+<h1>Tablero Trello</h1>
+
+<button onclick="cargarListas()">🔄 Cargar Listas</button>
+<input type="text" id="buscador" placeholder="Buscar tarjeta..." oninput="buscarTarjetas()">
+
+<div id="contenido"></div>
+
+<script>
+/* 🔑 CONFIG */
+const API_KEY = "d4794f196b51444c4f9cdf747393d4b0";
+const TOKEN = "ATTA5b17605747967e728cf113387c118cc37ea1f56a05073ccf8a1057e95b3bae934328AEE1";
+//const BOARD_ID = "H5j2Rc9f";
+const BOARD_ID = "NsxqEK1G";
+const BASE_URL = "https://api.trello.com/1";
+
+/* 🌐 Fetch helper */
+async function trelloFetch(endpoint, method = "GET", body = null) {
+    let url = `${BASE_URL}${endpoint}${endpoint.includes("?") ? "&" : "?"}key=${API_KEY}&token=${TOKEN}`;
+
+    const options = { method };
+    if (body) {
+        options.headers = { "Content-Type": "application/json" };
+        options.body = JSON.stringify(body);
+    }
+
+    const res = await fetch(url, options);
+    return res.json();
+}
+
+/* 📋 Cargar listas */
+async function cargarListas() {
+    const contenedor = document.getElementById("contenido");
+    contenedor.innerHTML = "Cargando listas...";
+
+    const listas = await trelloFetch(`/boards/${BOARD_ID}/lists?cards=none`);
+    contenedor.innerHTML = "";
+
+    for (const lista of listas) {
+        const div = document.createElement("div");
+        div.dataset.lista = lista.id;
+
+        div.innerHTML = `
+            <h2>${lista.name}</h2>
+            <button onclick="cargarTarjetas('${lista.id}', this)">📄 Ver tarjetas</button>
+            <button onclick="crearTarjeta('${lista.id}')">➕ Nueva tarjeta</button>
+            <div class="tarjetas"></div>
+        `;
+
+        contenedor.appendChild(div);
+    }
+}
+
+/* 🧾 Cargar tarjetas */
+async function cargarTarjetas(listId, btn) {
+    const contenedor = btn.parentElement.querySelector(".tarjetas");
+    contenedor.innerHTML = "Cargando tarjetas...";
+
+    const tarjetas = await trelloFetch(`/lists/${listId}/cards?members=true&labels=true`);
+
+    contenedor.innerHTML = "";
+
+    tarjetas.forEach(card => {
+        const div = document.createElement("div");
+        div.dataset.nombre = card.name.toLowerCase();
+
+        div.innerHTML = `
+            <b>${card.name}</b> ${card.closed ? "(cerrada)" : ""}
+            <br>
+            📅 ${card.due || "Sin fecha"}
+            <br>
+            🏷 ${card.labels.map(l => l.name).join(", ") || "Sin etiquetas"}
+            <br>
+            👤 ${card.members.map(m => m.fullName).join(", ") || "Sin asignar"}
+            <br>
+            <button onclick="editarTarjeta('${card.id}', '${card.name}')">✏️ Editar</button>
+            <button onclick="eliminarTarjeta('${card.id}')">🗑 Eliminar</button>
+            <button onclick="moverTarjeta('${card.id}')">🔄 Mover</button>
+            <hr>
+        `;
+
+        contenedor.appendChild(div);
+    });
+}
+
+/* ➕ Crear tarjeta */
+async function crearTarjeta(listId) {
+    const nombre = prompt("Nombre de la tarjeta:");
+    if (!nombre) return;
+
+    await trelloFetch(`/cards`, "POST", {
+        name: nombre,
+        idList: listId
+    });
+
+    cargarListas();
+}
+
+/* ✏️ Editar tarjeta */
+async function editarTarjeta(cardId, nombreActual) {
+    const nuevo = prompt("Nuevo nombre:", nombreActual);
+    if (!nuevo) return;
+
+    await trelloFetch(`/cards/${cardId}`, "PUT", {
+        name: nuevo
+    });
+
+    cargarListas();
+}
+
+/* 🗑 Eliminar tarjeta */
+async function eliminarTarjeta(cardId) {
+    if (!confirm("¿Eliminar tarjeta?")) return;
+
+    await trelloFetch(`/cards/${cardId}`, "DELETE");
+    cargarListas();
+}
+
+/* 🔄 Mover tarjeta */
+async function moverTarjeta(cardId) {
+    const listas = await trelloFetch(`/boards/${BOARD_ID}/lists?`);
+    const destino = prompt(
+        "ID de lista destino:\n" +
+        listas.map(l => `${l.name}: ${l.id}`).join("\n")
+    );
+
+    if (!destino) return;
+
+    await trelloFetch(`/cards/${cardId}`, "PUT", {
+        idList: destino
+    });
+
+    cargarListas();
+}
+
+/* 🔍 Buscar tarjetas */
+function buscarTarjetas() {
+    const texto = document.getElementById("buscador").value.toLowerCase();
+    document.querySelectorAll(".tarjetas div").forEach(div => {
+        div.style.display = div.dataset.nombre.includes(texto) ? "" : "none";
+    });
+}
+</script>
+
+</body>
+</html>
